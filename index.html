@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2D PDE Multi-Physics Laboratory</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- KaTeX for PDE mathematical formulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+  <!-- Three.js for 3D elevation surface rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-cyan-500 selection:text-slate-950 select-none">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center space-x-3">
+      <div class="bg-gradient-to-tr from-cyan-500 to-indigo-600 p-2 rounded-xl shadow-lg shadow-cyan-500/20 text-white">
+        <i data-lucide="activity" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-sm md:text-base tracking-tight flex items-center gap-2">
+          2D PDE Multi-Physics Lab
+          <span id="activePdeBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-300 font-mono">Heat (Poisson)</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Interactive Elliptic, Hyperbolic & Parabolic Physical Simulators</p>
+      </div>
+    </div>
+
+    <!-- PDE Regime Mode Selector Tabs -->
+    <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 shadow-inner overflow-x-auto max-w-full">
+      <button data-pde="poisson" class="pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg transition flex items-center gap-1.5 bg-cyan-700 text-white shadow">
+        <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-300"></i> Heat / Poisson
+      </button>
+      <button data-pde="wave" class="pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-white transition flex items-center gap-1.5">
+        <i data-lucide="waves" class="w-3.5 h-3.5 text-cyan-400"></i> Wave (FDTD)
+      </button>
+      <button data-pde="reynolds" class="pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-white transition flex items-center gap-1.5">
+        <i data-lucide="disc" class="w-3.5 h-3.5 text-emerald-400"></i> Reynolds Lubrication
+      </button>
+      <button data-pde="navier" class="pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-white transition flex items-center gap-1.5">
+        <i data-lucide="wind" class="w-3.5 h-3.5 text-indigo-400"></i> Navier-Stokes
+      </button>
+    </div>
+
+    <!-- Right utility controls -->
+    <div class="flex items-center space-x-2">
+      <!-- Presets Selector -->
+      <div class="flex items-center space-x-1.5 bg-slate-800/80 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+        <select id="presetSelect" class="bg-transparent text-slate-200 outline-none cursor-pointer font-medium text-xs">
+          <!-- Populated dynamically based on regime -->
+        </select>
+      </div>
+
+      <!-- Theory Modal Toggle -->
+      <button id="btnTheory" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition" title="Mathematical Derivations">
+        <i data-lucide="book-open" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Snapshot Export -->
+      <button id="btnExportPNG" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition" title="Export Image (PNG)">
+        <i data-lucide="camera" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Body Grid Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-hidden">
+
+    <!-- LEFT PANEL: PDE Parameter Controls & Boundary Conditions (col 4) -->
+    <aside class="lg:col-span-4 border-r border-slate-800 bg-slate-900/60 p-3.5 overflow-y-auto space-y-3.5 max-h-[calc(100vh-53px)]">
+
+      <!-- Realtime Engine Runner Controls -->
+      <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 shadow space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="cpu" class="w-3.5 h-3.5 text-cyan-400"></i> Numerical Engine
+          </span>
+          <span id="engineBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Running
+          </span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5">
+          <button id="btnPlayPause" class="py-1.5 px-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-medium text-xs text-white flex items-center justify-center gap-1 transition shadow">
+            <i data-lucide="pause" class="w-3 h-3" id="playPauseIcon"></i> <span id="playPauseText">Pause</span>
+          </button>
+          <button id="btnStep" class="py-1.5 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 font-medium text-xs text-slate-200 border border-slate-600 flex items-center justify-center gap-1 transition">
+            <i data-lucide="step-forward" class="w-3 h-3"></i> Step
+          </button>
+          <button id="btnReset" class="py-1.5 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 font-medium text-xs text-slate-200 border border-slate-600 flex items-center justify-center gap-1 transition">
+            <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Reset
+          </button>
+          <button id="btnClear" class="py-1.5 px-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800 font-medium text-xs text-rose-300 flex items-center justify-center gap-1 transition">
+            <i data-lucide="trash-2" class="w-3 h-3"></i> Clear
+          </button>
+        </div>
+
+        <!-- Engine Realtime Telemetry -->
+        <div class="grid grid-cols-2 gap-2 text-[11px] font-mono bg-slate-950/80 rounded-lg p-2 border border-slate-800">
+          <div>
+            <span class="text-slate-400 block text-[10px]">Time / Steps:</span>
+            <span id="statTime" class="text-slate-100 font-bold">0.000 s</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]" id="statMetricLabel">Solver Residual:</span>
+            <span id="statMetricVal" class="text-cyan-400 font-bold">0.00e+0</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]">CFL / Stability:</span>
+            <span id="statCfl" class="text-emerald-400 font-medium">Stable</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]">FPS / Sub-Steps:</span>
+            <span id="statFps" class="text-indigo-400 font-medium">60 fps (4×)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- General Grid & Domain Discretization -->
+      <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2">
+        <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="grid" class="w-3.5 h-3.5 text-cyan-400"></i> Domain Discretization
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-0.5">Grid $N_x \times N_y$</label>
+            <select id="gridRes" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="40">40 × 40 (Ultra Fast)</option>
+              <option value="60" selected>60 × 60 (Standard)</option>
+              <option value="80">80 × 80 (High Detail)</option>
+              <option value="100">100 × 100 (Fine Mesh)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Aspect Ratio $L_x / L_y$</label>
+            <select id="aspectRatio" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="1.0" selected>1.0 (Square 1:1)</option>
+              <option value="1.5">1.5 (Rectangle 3:2)</option>
+              <option value="2.0">2.0 (Wide Channel 2:1)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regime 1: Steady-State Heat / Poisson Parameters -->
+      <div id="pdeParams_poisson" class="pde-section bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <h2 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="thermometer" class="w-3.5 h-3.5"></i> Conduction Properties
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-0.5">Cond. $k_x$ (W/m·K)</label>
+            <input type="number" id="heat_kx" value="25.0" min="0.1" max="500" step="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Cond. $k_y$ (W/m·K)</label>
+            <input type="number" id="heat_ky" value="25.0" min="0.1" max="500" step="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">SOR Omega $\omega$</label>
+            <input type="number" id="heat_omega" value="1.78" min="1.0" max="1.98" step="0.01" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Heat Source $Q_0$</label>
+            <input type="number" id="heat_Q0" value="0" min="0" max="500000" step="5000" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+        </div>
+      </div>
+
+      <!-- Regime 2: 2D Wave Equation Parameters -->
+      <div id="pdeParams_wave" class="pde-section hidden bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <h2 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="waves" class="w-3.5 h-3.5"></i> Wave & Acoustic Mechanics
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-0.5">Wave Speed $c$ (m/s)</label>
+            <input type="number" id="wave_c" value="1.0" min="0.1" max="5.0" step="0.1" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Damping $\gamma$ (1/s)</label>
+            <input type="number" id="wave_damping" value="0.008" min="0.0" max="0.2" step="0.002" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Boundary Reflection</label>
+            <select id="wave_bc" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="fixed" selected>Clamped / Fixed (u=0)</option>
+              <option value="absorbing">Absorbing (Radiation ABC)</option>
+              <option value="free">Free Neumann ($\partial u/\partial n = 0$)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Continuous Exciter</label>
+            <select id="wave_source" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="none">None (Click canvas)</option>
+              <option value="monopole">Monopole Sine Source</option>
+              <option value="dipole">Dipole Oscillators</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-[10px] text-cyan-400/80 bg-cyan-950/40 p-2 rounded-lg border border-cyan-900">
+          <i data-lucide="mouse-pointer" class="w-3 h-3 inline mr-1"></i> Tip: Click and drag anywhere on the canvas to drop ripples into the domain!
+        </p>
+      </div>
+
+      <!-- Regime 3: 2D Reynolds Equation Parameters -->
+      <div id="pdeParams_reynolds" class="pde-section hidden bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <h2 class="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="disc" class="w-3.5 h-3.5"></i> Hydrodynamic Bearing Mechanics
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-0.5">Viscosity $\mu$ (Pa·s)</label>
+            <input type="number" id="rey_mu" value="0.05" min="0.001" max="1.0" step="0.01" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Sliding Velocity $U$ (m/s)</label>
+            <input type="number" id="rey_U" value="10.0" min="0.1" max="50.0" step="1.0" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Inlet Film $h_1$ ($\mu$m)</label>
+            <input type="number" id="rey_h1" value="40.0" min="5" max="200" step="5" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Outlet Film $h_2$ ($\mu$m)</label>
+            <input type="number" id="rey_h2" value="20.0" min="2" max="150" step="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div class="col-span-2">
+            <label class="block text-slate-400 mb-0.5">Bearing Film Profile $h(x,y)$</label>
+            <select id="rey_profile" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="wedge" selected>Linear Inclined Slider (Tilting Pad)</option>
+              <option value="parabolic">Parabolic Crowned Profile</option>
+              <option value="step">Rayleigh Step Bearing</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Integrated Bearing Metrics -->
+        <div class="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800 text-[11px] font-mono space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Total Load $W = \iint p\,dxdy$:</span>
+            <span id="rey_statLoad" class="text-emerald-400 font-bold">0.00 N</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Friction Force $F_f$:</span>
+            <span id="rey_statFriction" class="text-amber-400 font-bold">0.00 N</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Friction Coeff $\mu_f = F/W$:</span>
+            <span id="rey_statCof" class="text-slate-200">0.000</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regime 4: 2D Navier-Stokes Fluid Flow Parameters -->
+      <div id="pdeParams_navier" class="pde-section hidden bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <h2 class="text-xs font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="wind" class="w-3.5 h-3.5"></i> Navier-Stokes Incompressible Flow
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-0.5">Kinematic Visc. $\nu$</label>
+            <input type="number" id="ns_visc" value="0.0008" min="0.00001" max="0.05" step="0.0001" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Reynolds Number $Re$</label>
+            <span id="ns_statRe" class="block bg-slate-950 border border-slate-800 rounded-lg p-1.5 font-mono text-cyan-400 font-bold text-center">~1250</span>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Lid Velocity $U_{\text{lid}}$</label>
+            <input type="number" id="ns_lidU" value="1.0" min="0.0" max="5.0" step="0.2" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 font-mono text-slate-200">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-0.5">Field Visualization</label>
+            <select id="ns_fieldView" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="dye" selected>Injected Dye Tracer</option>
+              <option value="speed">Velocity Magnitude $|\mathbf{u}|$</option>
+              <option value="vorticity">Vorticity $\omega = \nabla \times \mathbf{u}$</option>
+              <option value="pressure">Pressure Field $p$</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label class="block text-slate-400 mb-0.5">Flow Scenario</label>
+            <select id="ns_scenario" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="cavity" selected>Lid-Driven Cavity Flow</option>
+              <option value="cylinder">Flow Past Obstacle / Cylinder Wake</option>
+              <option value="vortex_pair">Dual Co-Rotating Vortex Merger</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-[10px] text-indigo-300/80 bg-indigo-950/40 p-2 rounded-lg border border-indigo-900">
+          <i data-lucide="hand" class="w-3 h-3 inline mr-1"></i> Tip: Drag mouse across canvas to inject tracer dye and generate swirl currents!
+        </p>
+      </div>
+
+      <!-- Boundaries Box (Configurable for Heat / Poisson) -->
+      <div id="bcCardContainer" class="bg-slate-800/50 border border-slate-800 rounded-xl p-3 space-y-2">
+        <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center justify-between">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="box-select" class="w-3.5 h-3.5 text-cyan-400"></i> Boundary Conditions
+          </span>
+          <span class="text-[10px] font-mono text-slate-500">4 Walls</span>
+        </h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <!-- Top -->
+          <div class="border border-slate-800 bg-slate-900/60 rounded p-1.5 space-y-1">
+            <span class="text-[10px] font-medium text-blue-400 block">Top Wall</span>
+            <select id="bc_top_type" class="w-full bg-slate-800 border border-slate-700 rounded text-[11px] p-1 text-slate-200">
+              <option value="dirichlet" selected>Dirichlet (Fixed T)</option>
+              <option value="neumann">Neumann (Flux=0)</option>
+              <option value="robin">Robin (Convective)</option>
+            </select>
+            <input type="number" id="bc_top_val" value="100.0" class="w-full bg-slate-950 border border-slate-700 rounded p-1 text-[11px] font-mono text-slate-200">
+          </div>
+          <!-- Bottom -->
+          <div class="border border-slate-800 bg-slate-900/60 rounded p-1.5 space-y-1">
+            <span class="text-[10px] font-medium text-emerald-400 block">Bottom Wall</span>
+            <select id="bc_bottom_type" class="w-full bg-slate-800 border border-slate-700 rounded text-[11px] p-1 text-slate-200">
+              <option value="dirichlet" selected>Dirichlet (Fixed T)</option>
+              <option value="neumann">Neumann (Flux=0)</option>
+              <option value="robin">Robin (Convective)</option>
+            </select>
+            <input type="number" id="bc_bottom_val" value="0.0" class="w-full bg-slate-950 border border-slate-700 rounded p-1 text-[11px] font-mono text-slate-200">
+          </div>
+          <!-- Left -->
+          <div class="border border-slate-800 bg-slate-900/60 rounded p-1.5 space-y-1">
+            <span class="text-[10px] font-medium text-amber-400 block">Left Wall</span>
+            <select id="bc_left_type" class="w-full bg-slate-800 border border-slate-700 rounded text-[11px] p-1 text-slate-200">
+              <option value="dirichlet" selected>Dirichlet (Fixed T)</option>
+              <option value="neumann">Neumann (Flux=0)</option>
+              <option value="robin">Robin (Convective)</option>
+            </select>
+            <input type="number" id="bc_left_val" value="0.0" class="w-full bg-slate-950 border border-slate-700 rounded p-1 text-[11px] font-mono text-slate-200">
+          </div>
+          <!-- Right -->
+          <div class="border border-slate-800 bg-slate-900/60 rounded p-1.5 space-y-1">
+            <span class="text-[10px] font-medium text-purple-400 block">Right Wall</span>
+            <select id="bc_right_type" class="w-full bg-slate-800 border border-slate-700 rounded text-[11px] p-1 text-slate-200">
+              <option value="dirichlet" selected>Dirichlet (Fixed T)</option>
+              <option value="neumann">Neumann (Flux=0)</option>
+              <option value="robin">Robin (Convective)</option>
+            </select>
+            <input type="number" id="bc_right_val" value="0.0" class="w-full bg-slate-950 border border-slate-700 rounded p-1 text-[11px] font-mono text-slate-200">
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- RIGHT MAIN WORKSPACE: Visualizer, 2D Canvas & 3D Three.js Surface (col 8) -->
+    <section class="lg:col-span-8 flex flex-col bg-slate-950 overflow-hidden">
+
+      <!-- Visualizer Toolbar -->
+      <div class="bg-slate-900/90 border-b border-slate-800 p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <!-- 2D Field vs 3D Elevation Toggle -->
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+            <button id="btnView2D" class="px-3 py-1 rounded-md font-medium text-slate-100 bg-cyan-700 shadow flex items-center gap-1.5 transition">
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i> 2D Field
+            </button>
+            <button id="btnView3D" class="px-3 py-1 rounded-md font-medium text-slate-400 hover:text-white flex items-center gap-1.5 transition">
+              <i data-lucide="box" class="w-3.5 h-3.5"></i> 3D Surface
+            </button>
+          </div>
+
+          <!-- Colormaps -->
+          <div class="flex items-center space-x-1.5 bg-slate-800 px-2 py-1 rounded-md border border-slate-700">
+            <span class="text-slate-400 font-medium text-[11px]">Colormap:</span>
+            <select id="colormapSelect" class="bg-transparent text-slate-200 outline-none cursor-pointer">
+              <option value="turbo" selected>Turbo (Spectral)</option>
+              <option value="viridis">Viridis (Perceptual)</option>
+              <option value="inferno">Inferno (Thermal)</option>
+              <option value="coolwarm">CoolWarm (Divergent)</option>
+              <option value="ocean">Ocean Wave (Blues)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Overlays -->
+        <div class="flex items-center space-x-3">
+          <label class="flex items-center space-x-1.5 cursor-pointer text-slate-300 hover:text-white select-none">
+            <input type="checkbox" id="chkVectors" class="rounded border-slate-700 text-cyan-500 focus:ring-0">
+            <span class="text-[11px]">Vectors / Flux</span>
+          </label>
+          <label class="flex items-center space-x-1.5 cursor-pointer text-slate-300 hover:text-white select-none">
+            <input type="checkbox" id="chkStreamlines" class="rounded border-slate-700 text-cyan-500 focus:ring-0">
+            <span class="text-[11px]">Stream Particles</span>
+          </label>
+          <label class="flex items-center space-x-1.5 cursor-pointer text-slate-300 hover:text-white select-none">
+            <input type="checkbox" id="chkContours" checked class="rounded border-slate-700 text-cyan-500 focus:ring-0">
+            <span class="text-[11px]">Contours</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Canvas / 3D Mounting Viewport -->
+      <div class="relative flex-1 bg-slate-950 flex flex-col items-center justify-center p-3 select-none overflow-hidden min-h-[460px]">
+
+        <!-- 2D Dynamic Canvas Container -->
+        <div id="container2D" class="relative w-full h-full flex flex-col items-center justify-center max-w-2xl max-h-[580px]">
+          <div class="relative w-full aspect-square shadow-2xl rounded-xl border border-slate-800 bg-black overflow-hidden cursor-crosshair">
+            <canvas id="mainCanvas" class="w-full h-full block"></canvas>
+
+            <!-- Interactive Probe Tooltip -->
+            <div id="hoverTooltip" class="hidden absolute top-3 left-3 bg-slate-900/90 backdrop-blur border border-slate-700 rounded-lg p-2.5 font-mono text-[11px] shadow-xl pointer-events-none space-y-1">
+              <div class="flex justify-between gap-4 text-slate-400">
+                <span>Coord:</span> <span id="ttPos" class="text-slate-100">(x=0.00, y=0.00)</span>
+              </div>
+              <div class="flex justify-between gap-4 text-slate-400">
+                <span id="ttFieldLabel">Magnitude:</span> <span id="ttVal" class="text-cyan-400 font-bold">0.00</span>
+              </div>
+              <div class="flex justify-between gap-4 text-slate-400">
+                <span>Gradient / Vector:</span> <span id="ttVec" class="text-amber-400 font-bold">|v|=0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Continuous Colorbar Legend -->
+          <div class="w-full mt-2 flex items-center space-x-2 text-[11px] font-mono">
+            <span id="cbarMin" class="text-slate-400 w-16 text-left">0.0</span>
+            <div class="flex-1 h-2.5 rounded-full overflow-hidden border border-slate-700 relative shadow-inner">
+              <canvas id="cbarCanvas" class="w-full h-full"></canvas>
+            </div>
+            <span id="cbarMax" class="text-slate-400 w-16 text-right">100.0</span>
+          </div>
+        </div>
+
+        <!-- 3D ThreeJS Surface View -->
+        <div id="container3D" class="hidden w-full h-full min-h-[460px] relative rounded-xl border border-slate-800 overflow-hidden bg-slate-950">
+          <div id="threeMount" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+          <div class="absolute bottom-3 left-3 bg-slate-900/80 backdrop-blur border border-slate-800 rounded px-2.5 py-1 text-[11px] text-slate-400 pointer-events-none">
+            <i data-lucide="rotate-3d" class="w-3.5 h-3.5 inline mr-1 text-cyan-400"></i> Click & Drag to Orbit | Scroll to Zoom Elevation
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Educational Theory & Mathematical Derivations Modal -->
+  <div id="theoryModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[85vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="text-base md:text-lg font-bold text-slate-100 flex items-center gap-2">
+          <i data-lucide="book-open" class="w-5 h-5 text-cyan-400"></i> Mathematical Formulations & Numerical Discretizations
+        </h2>
+        <button id="btnCloseTheory" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="text-xs md:text-sm text-slate-300 space-y-4 leading-relaxed">
+        <section>
+          <h3 class="text-slate-100 font-semibold text-sm mb-1 text-amber-400">1. Steady-State Heat Conduction (Poisson's Equation)</h3>
+          <p>The anisotropic steady-state diffusion of thermal energy with internal generation $Q$:</p>
+          <div class="bg-slate-950 p-2.5 rounded border border-slate-800 font-mono text-cyan-300 text-center my-1.5">
+            $$ k_x \frac{\partial^2 T}{\partial x^2} + k_y \frac{\partial^2 T}{\partial y^2} + Q(x,y) = 0 $$
+          </div>
+          <p>Solved using 5-point Successive Over-Relaxation (SOR) with ghost-node boundary conditions.</p>
+        </section>
+
+        <section>
+          <h3 class="text-slate-100 font-semibold text-sm mb-1 text-cyan-400">2. 2D Wave Equation (Hyperbolic Elastodynamics & Acoustics)</h3>
+          <p>Models propagating transverse displacement $u(x,y,t)$ in acoustic media or elastic membranes:</p>
+          <div class="bg-slate-950 p-2.5 rounded border border-slate-800 font-mono text-cyan-300 text-center my-1.5">
+            $$ \frac{\partial^2 u}{\partial t^2} = c^2 \left(\frac{\partial^2 u}{\partial x^2} + \frac{\partial^2 u}{\partial y^2}\right) - \gamma \frac{\partial u}{\partial t} + f(x,y,t) $$
+          </div>
+          <p>Discretized with the explicit Leapfrog Finite Difference Time Domain (FDTD) scheme respecting Courant–Friedrichs–Lewy (CFL) stability $c \Delta t \sqrt{1/\Delta x^2 + 1/\Delta y^2} \le 1$.</p>
+        </section>
+
+        <section>
+          <h3 class="text-slate-100 font-semibold text-sm mb-1 text-emerald-400">3. 2D Reynolds Equation (Thin-Film Hydrodynamic Lubrication)</h3>
+          <p>Governs the pressure distribution $p(x,y)$ inside a lubricant film separating sliding solid surfaces:</p>
+          <div class="bg-slate-950 p-2.5 rounded border border-slate-800 font-mono text-cyan-300 text-center my-1.5">
+            $$ \frac{\partial}{\partial x}\left(h^3 \frac{\partial p}{\partial x}\right) + \frac{\partial}{\partial y}\left(h^3 \frac{\partial p}{\partial y}\right) = 6\mu U \frac{\partial h}{\partial x} $$
+          </div>
+          <p>Where $h(x,y)$ is the gap clearance profile, $\mu$ is dynamic viscosity, and $U$ is slider velocity. Gümbel cavitation boundary condition enforces $p \ge 0$ to prevent negative rupture.</p>
+        </section>
+
+        <section>
+          <h3 class="text-slate-100 font-semibold text-sm mb-1 text-indigo-400">4. Incompressible Navier-Stokes Equations (Chorin's Projection Method)</h3>
+          <p>Solves fluid momentum and incompressibility condition:</p>
+          <div class="bg-slate-950 p-2.5 rounded border border-slate-800 font-mono text-cyan-300 text-center my-1.5">
+            $$ \frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u} = -\frac{1}{\rho}\nabla p + \nu \nabla^2 \mathbf{u}, \quad \nabla \cdot \mathbf{u} = 0 $$
+          </div>
+          <p>Executed via fractional stepping: (1) Semi-Lagrangian backtrace advection, (2) Viscous diffusion, (3) Solving pressure Poisson $\nabla^2 p = \frac{\rho}{\Delta t}\nabla \cdot \mathbf{u}^*$, (4) Divergence-free projection $\mathbf{u}^{n+1} = \mathbf{u}^* - \frac{\Delta t}{\rho}\nabla p$.</p>
+        </section>
+      </div>
+
+      <div class="border-t border-slate-800 pt-3 flex justify-end">
+        <button id="btnCloseTheoryBottom" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION SCRIPTS -->
+  <script>
+    // --- Global Application State ---
+    let currentPDE = 'poisson'; // 'poisson' | 'wave' | 'reynolds' | 'navier'
+    let currentViewMode = '2D'; // '2D' | '3D'
+    let isRunning = true;
+    let animReqId = null;
+
+    let Nx = 60, Ny = 60;
+    let Lx = 1.0, Ly = 1.0;
+    let simTime = 0.0;
+    let simStep = 0;
+    let lastFpsTime = performance.now();
+    let frameCounter = 0;
+
+    // Colormap table
+    const COLORMAPS = {
+      turbo: (t) => {
+        t = Math.max(0, Math.min(1, t));
+        return [
+          Math.min(255, Math.max(0, Math.round(34.61 + t * (1172.33 - t * (10793.56 - t * (33300.12 - t * (38394.49 - 14825.05 * t))))))),
+          Math.min(255, Math.max(0, Math.round(23.31 + t * (557.33 + t * (1225.33 - t * (3574.96 - t * (1073.77 + 707.56 * t))))))),
+          Math.min(255, Math.max(0, Math.round(27.2 + t * (3211.1 - t * (15327.97 - t * (27814.0 - t * (22569.18 - 6838.66 * t)))))))
+        ];
+      },
+      viridis: (t) => {
+        t = Math.max(0, Math.min(1, t));
+        const c0 = [68, 1, 84], c1 = [49, 104, 142], c2 = [53, 183, 121], c3 = [253, 231, 37];
+        if (t < 0.33) {
+          const s = t / 0.33;
+          return [Math.round(c0[0] + s * (c1[0] - c0[0])), Math.round(c0[1] + s * (c1[1] - c0[1])), Math.round(c0[2] + s * (c1[2] - c0[2]))];
+        } else if (t < 0.66) {
+          const s = (t - 0.33) / 0.33;
+          return [Math.round(c1[0] + s * (c2[0] - c1[0])), Math.round(c1[1] + s * (c2[1] - c1[1])), Math.round(c1[2] + s * (c2[2] - c1[2]))];
+        } else {
+          const s = (t - 0.66) / 0.34;
+          return [Math.round(c2[0] + s * (c3[0] - c2[0])), Math.round(c2[1] + s * (c3[1] - c2[1])), Math.round(c2[2] + s * (c3[2] - c2[2]))];
+        }
+      },
+      inferno: (t) => {
+        t = Math.max(0, Math.min(1, t));
+        const c0 = [0, 0, 4], c1 = [87, 16, 110], c2 = [187, 55, 84], c3 = [249, 142, 9], c4 = [252, 255, 164];
+        if (t < 0.25) {
+          const s = t / 0.25; return [Math.round(c0[0] + s*(c1[0]-c0[0])), Math.round(c0[1] + s*(c1[1]-c0[1])), Math.round(c0[2] + s*(c1[2]-c0[2]))];
+        } else if (t < 0.5) {
+          const s = (t - 0.25)/0.25; return [Math.round(c1[0] + s*(c2[0]-c1[0])), Math.round(c1[1] + s*(c2[1]-c1[1])), Math.round(c1[2] + s*(c2[2]-c1[2]))];
+        } else if (t < 0.75) {
+          const s = (t - 0.5)/0.25; return [Math.round(c2[0] + s*(c3[0]-c2[0])), Math.round(c2[1] + s*(c3[1]-c2[1])), Math.round(c2[2] + s*(c3[2]-c2[2]))];
+        } else {
+          const s = (t - 0.75)/0.25; return [Math.round(c3[0] + s*(c4[0]-c3[0])), Math.round(c3[1] + s*(c4[1]-c3[1])), Math.round(c3[2] + s*(c4[2]-c3[2]))];
+        }
+      },
+      coolwarm: (t) => {
+        t = Math.max(0, Math.min(1, t));
+        return [
+          Math.round(255 * (0.23 + 0.77 * t)),
+          Math.round(255 * (0.3 + 0.4 * (1 - Math.abs(t - 0.5) * 2))),
+          Math.round(255 * (0.88 - 0.65 * t))
+        ];
+      },
+      ocean: (t) => {
+        t = Math.max(0, Math.min(1, t));
+        return [
+          Math.round(15 + 40 * t),
+          Math.round(40 + 180 * t),
+          Math.round(120 + 135 * Math.sin(t * Math.PI * 0.9))
+        ];
+      }
+    };
+
+    // --- State Storage for all 4 Solvers ---
+    // 1. Poisson / Heat
+    const StatePoisson = {
+      T: [], Q: [], qx: [], qy: [],
+      residual: 0,
+      minVal: 0, maxVal: 100
+    };
+
+    // 2. Wave FDTD
+    const StateWave = {
+      u: [], uPrev: [], uNext: [],
+      minVal: -1, maxVal: 1
+    };
+
+    // 3. Reynolds Lubrication
+    const StateReynolds = {
+      p: [], h: [], dhdx: [], qx: [], qy: [],
+      totalLoad: 0, frictionForce: 0,
+      minVal: 0, maxVal: 1000
+    };
+
+    // 4. Navier-Stokes Incompressible Flow
+    const StateNavier = {
+      u: [], v: [], u0: [], v0: [],
+      p: [], div: [], dye: [], dye0: [],
+      obstacle: [],
+      particles: [],
+      minVal: 0, maxVal: 1
+    };
+
+    // 3D Three.js objects
+    let threeScene, threeCamera, threeRenderer, threeMesh;
+
+    // Helper: 2D array allocation
+    function createGrid(cols, rows, initVal = 0) {
+      const arr = new Array(rows);
+      for (let j = 0; j < rows; j++) {
+        arr[j] = new Float64Array(cols);
+        if (initVal !== 0) arr[j].fill(initVal);
+      }
+      return arr;
+    }
+
+    // Helper: Obstacle boolean grid
+    function createBoolGrid(cols, rows) {
+      const arr = new Array(rows);
+      for (let j = 0; j < rows; j++) {
+        arr[j] = new Uint8Array(cols);
+      }
+      return arr;
+    }
+
+    // --- Presets Configurations for All PDEs ---
+    const PDE_PRESETS = {
+      poisson: [
+        { id: 'dirichlet_plate', name: 'Classic Heated Boundary Plate' },
+        { id: 'central_core', name: 'Central Volumetric Heat Source' },
+        { id: 'anisotropic_fiber', name: 'Anisotropic Material (kx >> ky)' }
+      ],
+      wave: [
+        { id: 'membrane_drop', name: 'Center Droplet Ripples' },
+        { id: 'wave_dipole', name: 'Continuous Dipole Interference' },
+        { id: 'acoustic_cavity', name: 'Resonant Acoustic Chamber' }
+      ],
+      reynolds: [
+        { id: 'tilting_pad', name: 'Tilting-Pad Slider Bearing' },
+        { id: 'parabolic_crown', name: 'Parabolic Hydrodynamic Pocket' },
+        { id: 'rayleigh_step', name: 'Rayleigh Step Bearing' }
+      ],
+      navier: [
+        { id: 'cavity', name: 'Lid-Driven Cavity Flow' },
+        { id: 'cylinder', name: 'Flow Past Cylinder Obstacle' },
+        { id: 'vortex_merger', name: 'Co-Rotating Vortex Merger' }
+      ]
+    };
+
+    // --- INITIALIZATION OF SOLVERS ---
+
+    function initCurrentPDE() {
+      simTime = 0.0;
+      simStep = 0;
+      const aspect = parseFloat(document.getElementById('aspectRatio').value) || 1.0;
+      Lx = aspect;
+      Ly = 1.0;
+
+      if (currentPDE === 'poisson') initPoisson();
+      else if (currentPDE === 'wave') initWave();
+      else if (currentPDE === 'reynolds') initReynolds();
+      else if (currentPDE === 'navier') initNavier();
+
+      if (currentViewMode === '3D') update3DSurfaceMesh();
+    }
+
+    // 1. POISSON INITIALIZER
+    function initPoisson() {
+      StatePoisson.T = createGrid(Nx, Ny, 20.0);
+      StatePoisson.Q = createGrid(Nx, Ny, 0.0);
+      StatePoisson.qx = createGrid(Nx, Ny, 0.0);
+      StatePoisson.qy = createGrid(Nx, Ny, 0.0);
+
+      const q0 = parseFloat(document.getElementById('heat_Q0').value) || 0;
+      if (q0 > 0) {
+        const cx = Math.floor(Nx * 0.5);
+        const cy = Math.floor(Ny * 0.5);
+        const r = Math.floor(Math.min(Nx, Ny) * 0.15);
+        for (let j = 0; j < Ny; j++) {
+          for (let i = 0; i < Nx; i++) {
+            const distSq = (i - cx) ** 2 + (j - cy) ** 2;
+            if (distSq <= r * r) {
+              StatePoisson.Q[j][i] = q0;
+            }
+          }
+        }
+      }
+      applyPoissonBoundaries();
+    }
+
+    function applyPoissonBoundaries() {
+      const topT = document.getElementById('bc_top_type').value;
+      const topV = parseFloat(document.getElementById('bc_top_val').value) || 0;
+      const botT = document.getElementById('bc_bottom_type').value;
+      const botV = parseFloat(document.getElementById('bc_bottom_val').value) || 0;
+      const leftT = document.getElementById('bc_left_type').value;
+      const leftV = parseFloat(document.getElementById('bc_left_val').value) || 0;
+      const rightT = document.getElementById('bc_right_type').value;
+      const rightV = parseFloat(document.getElementById('bc_right_val').value) || 0;
+
+      if (topT === 'dirichlet') {
+        for (let i = 0; i < Nx; i++) StatePoisson.T[Ny - 1][i] = topV;
+      }
+      if (botT === 'dirichlet') {
+        for (let i = 0; i < Nx; i++) StatePoisson.T[0][i] = botV;
+      }
+      if (leftT === 'dirichlet') {
+        for (let j = 0; j < Ny; j++) StatePoisson.T[j][0] = leftV;
+      }
+      if (rightT === 'dirichlet') {
+        for (let j = 0; j < Ny; j++) StatePoisson.T[j][Nx - 1] = rightV;
+      }
+    }
+
+    // 2. WAVE EQUATION INITIALIZER
+    function initWave() {
+      StateWave.u = createGrid(Nx, Ny, 0.0);
+      StateWave.uPrev = createGrid(Nx, Ny, 0.0);
+      StateWave.uNext = createGrid(Nx, Ny, 0.0);
+
+      // Initial center ripple droplet
+      dropRipple(Math.floor(Nx / 2), Math.floor(Ny / 2), 1.0, 4);
+    }
+
+    function dropRipple(cx, cy, amp = 1.0, radius = 4) {
+      for (let j = Math.max(1, cy - radius * 3); j <= Math.min(Ny - 2, cy + radius * 3); j++) {
+        for (let i = Math.max(1, cx - radius * 3); i <= Math.min(Nx - 2, cx + radius * 3); i++) {
+          const distSq = (i - cx) ** 2 + (j - cy) ** 2;
+          const val = amp * Math.exp(-distSq / (2 * radius * radius));
+          StateWave.u[j][i] += val;
+          StateWave.uPrev[j][i] += val;
+        }
+      }
+    }
+
+    // 3. REYNOLDS EQUATION INITIALIZER
+    function initReynolds() {
+      StateReynolds.p = createGrid(Nx, Ny, 0.0);
+      StateReynolds.h = createGrid(Nx, Ny, 0.0);
+      StateReynolds.dhdx = createGrid(Nx, Ny, 0.0);
+      StateReynolds.qx = createGrid(Nx, Ny, 0.0);
+      StateReynolds.qy = createGrid(Nx, Ny, 0.0);
+
+      const h1 = (parseFloat(document.getElementById('rey_h1').value) || 40.0) * 1e-6; // convert um to m
+      const h2 = (parseFloat(document.getElementById('rey_h2').value) || 20.0) * 1e-6;
+      const profile = document.getElementById('rey_profile').value;
+
+      const dx = Lx / (Nx - 1);
+
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          const s = i / (Nx - 1); // 0 to 1 along slider length
+          let hVal = 0, dh = 0;
+
+          if (profile === 'wedge') {
+            hVal = h1 - s * (h1 - h2);
+            dh = -(h1 - h2) / Lx;
+          } else if (profile === 'parabolic') {
+            hVal = h1 - 4 * (h1 - h2) * s * (1 - s);
+            dh = -4 * (h1 - h2) * (1 - 2 * s) / Lx;
+          } else if (profile === 'step') {
+            hVal = (s < 0.5) ? h1 : h2;
+            dh = (s === Math.floor(Nx / 2)) ? -(h1 - h2) / dx : 0;
+          }
+          StateReynolds.h[j][i] = Math.max(1e-6, hVal);
+          StateReynolds.dhdx[j][i] = dh;
+        }
+      }
+
+      // Initial guess
+      for (let j = 1; j < Ny - 1; j++) {
+        for (let i = 1; i < Nx - 1; i++) {
+          StateReynolds.p[j][i] = 1000.0 * Math.sin(Math.PI * i / Nx) * Math.sin(Math.PI * j / Ny);
+        }
+      }
+    }
+
+    // 4. NAVIER-STOKES INITIALIZER
+    function initNavier() {
+      StateNavier.u = createGrid(Nx, Ny, 0.0);
+      StateNavier.v = createGrid(Nx, Ny, 0.0);
+      StateNavier.u0 = createGrid(Nx, Ny, 0.0);
+      StateNavier.v0 = createGrid(Nx, Ny, 0.0);
+      StateNavier.p = createGrid(Nx, Ny, 0.0);
+      StateNavier.div = createGrid(Nx, Ny, 0.0);
+      StateNavier.dye = createGrid(Nx, Ny, 0.0);
+      StateNavier.dye0 = createGrid(Nx, Ny, 0.0);
+      StateNavier.obstacle = createBoolGrid(Nx, Ny);
+
+      const scenario = document.getElementById('ns_scenario').value;
+
+      // Obstacle & boundary setup
+      if (scenario === 'cylinder') {
+        const cx = Math.floor(Nx * 0.25);
+        const cy = Math.floor(Ny * 0.5);
+        const r = Math.floor(Ny * 0.12);
+        for (let j = 0; j < Ny; j++) {
+          for (let i = 0; i < Nx; i++) {
+            if ((i - cx) ** 2 + (j - cy) ** 2 <= r * r) {
+              StateNavier.obstacle[j][i] = 1;
+            }
+            // Continuous flow inlet on left
+            StateNavier.u[j][i] = 1.0;
+            if (j > Ny * 0.4 && j < Ny * 0.6) {
+              StateNavier.dye[j][i] = 1.0;
+            }
+          }
+        }
+      } else if (scenario === 'vortex_merger') {
+        // Dual co-rotating vortices
+        const c1 = [Math.floor(Nx * 0.35), Math.floor(Ny * 0.5)];
+        const c2 = [Math.floor(Nx * 0.65), Math.floor(Ny * 0.5)];
+        const rad = Math.floor(Nx * 0.15);
+
+        for (let j = 0; j < Ny; j++) {
+          for (let i = 0; i < Nx; i++) {
+            // Vortex 1
+            const dx1 = i - c1[0], dy1 = j - c1[1];
+            const r1 = Math.sqrt(dx1 * dx1 + dy1 * dy1) + 1e-4;
+            // Vortex 2
+            const dx2 = i - c2[0], dy2 = j - c2[1];
+            const r2 = Math.sqrt(dx2 * dx2 + dy2 * dy2) + 1e-4;
+
+            const vTheta1 = (r1 / rad) * Math.exp(-(r1 * r1) / (rad * rad));
+            const vTheta2 = (r2 / rad) * Math.exp(-(r2 * r2) / (rad * rad));
+
+            StateNavier.u[j][i] = -dy1 * vTheta1 - dy2 * vTheta2;
+            StateNavier.v[j][i] = dx1 * vTheta1 + dx2 * vTheta2;
+
+            if (r1 < rad) StateNavier.dye[j][i] = 1.0;
+            if (r2 < rad) StateNavier.dye[j][i] = 0.6;
+          }
+        }
+      } else {
+        // Cavity flow
+        for (let j = 0; j < Ny; j++) {
+          for (let i = 0; i < Nx; i++) {
+            if (j > Ny * 0.6 && i > Nx * 0.2 && i < Nx * 0.5) {
+              StateNavier.dye[j][i] = 1.0;
+            }
+          }
+        }
+      }
+
+      // Streamline tracer particles
+      StateNavier.particles = [];
+      for (let p = 0; p < 200; p++) {
+        StateNavier.particles.push({
+          x: Math.random() * (Nx - 2) + 1,
+          y: Math.random() * (Ny - 2) + 1,
+          age: Math.floor(Math.random() * 100)
+        });
+      }
+    }
+
+    // --- NUMERICAL SOLVER ENGINES ---
+
+    // 1. POISSON SOLVER STEP (SOR Iteration)
+    function stepPoisson() {
+      const kx = parseFloat(document.getElementById('heat_kx').value) || 25.0;
+      const ky = parseFloat(document.getElementById('heat_ky').value) || 25.0;
+      const omega = parseFloat(document.getElementById('heat_omega').value) || 1.78;
+      const dx = Lx / (Nx - 1);
+      const dy = Ly / (Ny - 1);
+      const cx = kx / (dx * dx);
+      const cy = ky / (dy * dy);
+      const denom = 2.0 * (cx + cy);
+
+      const T = StatePoisson.T;
+      const Q = StatePoisson.Q;
+      let maxResidual = 0;
+
+      // Interior SOR loop
+      for (let it = 0; it < 6; it++) {
+        for (let j = 1; j < Ny - 1; j++) {
+          for (let i = 1; i < Nx - 1; i++) {
+            const oldT = T[j][i];
+            const rhs = cx * (T[j][i + 1] + T[j][i - 1]) + cy * (T[j + 1][i] + T[j - 1][i]) + Q[j][i];
+            const newT = (1.0 - omega) * oldT + omega * (rhs / denom);
+            T[j][i] = newT;
+            const diff = Math.abs(newT - oldT);
+            if (diff > maxResidual) maxResidual = diff;
+          }
+        }
+
+        // Apply Neumann / Robin conditions at walls
+        applyPoissonWallFluxes(dx, dy, kx, ky);
+      }
+
+      StatePoisson.residual = maxResidual;
+      computePoissonFlux(dx, dy, kx, ky);
+    }
+
+    function applyPoissonWallFluxes(dx, dy, kx, ky) {
+      const T = StatePoisson.T;
+      // Top
+      const topT = document.getElementById('bc_top_type').value;
+      if (topT === 'neumann') {
+        for (let i = 1; i < Nx - 1; i++) T[Ny - 1][i] = T[Ny - 2][i];
+      } else if (topT === 'robin') {
+        const h = 25.0, Tinf = 20.0;
+        for (let i = 1; i < Nx - 1; i++) T[Ny - 1][i] = (ky * T[Ny - 2][i] + h * dy * Tinf) / (ky + h * dy);
+      }
+      // Bottom
+      const botT = document.getElementById('bc_bottom_type').value;
+      if (botT === 'neumann') {
+        for (let i = 1; i < Nx - 1; i++) T[0][i] = T[1][i];
+      } else if (botT === 'robin') {
+        const h = 25.0, Tinf = 20.0;
+        for (let i = 1; i < Nx - 1; i++) T[0][i] = (ky * T[1][i] + h * dy * Tinf) / (ky + h * dy);
+      }
+      // Left
+      const leftT = document.getElementById('bc_left_type').value;
+      if (leftT === 'neumann') {
+        for (let j = 1; j < Ny - 1; j++) T[j][0] = T[j][1];
+      }
+      // Right
+      const rightT = document.getElementById('bc_right_type').value;
+      if (rightT === 'neumann') {
+        for (let j = 1; j < Ny - 1; j++) T[j][Nx - 1] = T[j][Nx - 2];
+      }
+    }
+
+    function computePoissonFlux(dx, dy, kx, ky) {
+      const T = StatePoisson.T;
+      let minVal = Infinity, maxVal = -Infinity;
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          const val = T[j][i];
+          if (val < minVal) minVal = val;
+          if (val > maxVal) maxVal = val;
+
+          const dtdx = (i === 0) ? (T[j][1] - T[j][0]) / dx :
+                       (i === Nx - 1) ? (T[j][Nx - 1] - T[j][Nx - 2]) / dx :
+                       (T[j][i + 1] - T[j][i - 1]) / (2 * dx);
+          const dtdy = (j === 0) ? (T[1][i] - T[0][i]) / dy :
+                       (j === Ny - 1) ? (T[Ny - 1][i] - T[Ny - 2][i]) / dy :
+                       (T[j + 1][i] - T[j - 1][i]) / (2 * dy);
+
+          StatePoisson.qx[j][i] = -kx * dtdx;
+          StatePoisson.qy[j][i] = -ky * dtdy;
+        }
+      }
+      StatePoisson.minVal = minVal;
+      StatePoisson.maxVal = Math.max(minVal + 1, maxVal);
+    }
+
+    // 2. WAVE EQUATION SOLVER STEP (Leapfrog FDTD)
+    function stepWave() {
+      const c = parseFloat(document.getElementById('wave_c').value) || 1.0;
+      const gamma = parseFloat(document.getElementById('wave_damping').value) || 0.008;
+      const bc = document.getElementById('wave_bc').value;
+      const src = document.getElementById('wave_source').value;
+
+      const dx = Lx / (Nx - 1);
+      const dy = Ly / (Ny - 1);
+      // Stability: dt <= 1 / (c * sqrt(1/dx^2 + 1/dy^2))
+      const dt = 0.5 * Math.min(dx, dy) / c;
+
+      const rx = (c * dt / dx) ** 2;
+      const ry = (c * dt / dy) ** 2;
+      const dampFactor = 1.0 / (1.0 + 0.5 * gamma * dt);
+      const prevFactor = (1.0 - 0.5 * gamma * dt);
+
+      const u = StateWave.u;
+      const uPrev = StateWave.uPrev;
+      const uNext = StateWave.uNext;
+
+      // Substep 4 times per animation frame for stability & fluidity
+      for (let sub = 0; sub < 4; sub++) {
+        simTime += dt;
+        simStep++;
+
+        // Source excitation
+        if (src === 'monopole') {
+          const cx = Math.floor(Nx / 2), cy = Math.floor(Ny / 2);
+          u[cy][cx] = 1.5 * Math.sin(2.0 * Math.PI * 2.5 * simTime);
+        } else if (src === 'dipole') {
+          const cy = Math.floor(Ny / 2);
+          const cx1 = Math.floor(Nx * 0.35);
+          const cx2 = Math.floor(Nx * 0.65);
+          u[cy][cx1] = 1.5 * Math.sin(2.0 * Math.PI * 3.0 * simTime);
+          u[cy][cx2] = 1.5 * Math.sin(2.0 * Math.PI * 3.0 * simTime + Math.PI);
+        }
+
+        // Interior FDTD update
+        for (let j = 1; j < Ny - 1; j++) {
+          for (let i = 1; i < Nx - 1; i++) {
+            const laplacian = rx * (u[j][i + 1] - 2 * u[j][i] + u[j][i - 1]) +
+                              ry * (u[j + 1][i] - 2 * u[j][i] + u[j - 1][i]);
+            uNext[j][i] = dampFactor * (2 * u[j][i] - prevFactor * uPrev[j][i] + laplacian);
+          }
+        }
+
+        // Boundary Conditions
+        if (bc === 'fixed') {
+          for (let i = 0; i < Nx; i++) { uNext[0][i] = 0; uNext[Ny - 1][i] = 0; }
+          for (let j = 0; j < Ny; j++) { uNext[j][0] = 0; uNext[j][Nx - 1] = 0; }
+        } else if (bc === 'free') {
+          for (let i = 0; i < Nx; i++) { uNext[0][i] = uNext[1][i]; uNext[Ny - 1][i] = uNext[Ny - 2][i]; }
+          for (let j = 0; j < Ny; j++) { uNext[j][0] = uNext[j][1]; uNext[j][Nx - 1] = uNext[j][Nx - 2]; }
+        } else if (bc === 'absorbing') {
+          // Mur's First-Order Absorbing Boundary Condition
+          const cdt_dx = c * dt / dx;
+          const coeff = (cdt_dx - 1) / (cdt_dx + 1);
+          for (let j = 1; j < Ny - 1; j++) {
+            uNext[j][0] = u[j][1] + coeff * (uNext[j][1] - u[j][0]);
+            uNext[j][Nx - 1] = u[j][Nx - 2] + coeff * (uNext[j][Nx - 2] - u[j][Nx - 1]);
+          }
+          for (let i = 1; i < Nx - 1; i++) {
+            uNext[0][i] = u[1][i] + coeff * (uNext[1][i] - u[0][i]);
+            uNext[Ny - 1][i] = u[Ny - 2][i] + coeff * (uNext[Ny - 2][i] - u[Ny - 1]);
+          }
+        }
+
+        // Cycle buffers: uPrev = u; u = uNext
+        for (let j = 0; j < Ny; j++) {
+          for (let i = 0; i < Nx; i++) {
+            uPrev[j][i] = u[j][i];
+            u[j][i] = uNext[j][i];
+          }
+        }
+      }
+
+      // Min/Max envelope
+      let minVal = -0.5, maxVal = 0.5;
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          const v = u[j][i];
+          if (v < minVal) minVal = v;
+          if (v > maxVal) maxVal = v;
+        }
+      }
+      StateWave.minVal = minVal;
+      StateWave.maxVal = maxVal;
+    }
+
+    // 3. REYNOLDS EQUATION SOLVER STEP (Hydrodynamic Lubrication SOR with Cavitation)
+    function stepReynolds() {
+      const mu = parseFloat(document.getElementById('rey_mu').value) || 0.05;
+      const U = parseFloat(document.getElementById('rey_U').value) || 10.0;
+      const dx = Lx / (Nx - 1);
+      const dy = Ly / (Ny - 1);
+      const dx2 = dx * dx;
+      const dy2 = dy * dy;
+
+      const p = StateReynolds.p;
+      const h = StateReynolds.h;
+      const dhdx = StateReynolds.dhdx;
+      const omega = 1.65;
+
+      let maxResidual = 0;
+
+      // Iterative SOR solution of d/dx(h^3 dp/dx) + d/dy(h^3 dp/dy) = 6*mu*U*dh/dx
+      for (let iter = 0; iter < 8; iter++) {
+        for (let j = 1; j < Ny - 1; j++) {
+          for (let i = 1; i < Nx - 1; i++) {
+            // Harmonic/midpoint averaging of film thickness h^3
+            const hE = 0.5 * (h[j][i] + h[j][i + 1]);
+            const hW = 0.5 * (h[j][i] + h[j][i - 1]);
+            const hN = 0.5 * (h[j][i] + h[j + 1][i]);
+            const hS = 0.5 * (h[j][i] + h[j - 1][i]);
+
+            const aE = (hE ** 3) / dx2;
+            const aW = (hW ** 3) / dx2;
+            const aN = (hN ** 3) / dy2;
+            const aS = (hS ** 3) / dy2;
+
+            const aP = aE + aW + aN + aS;
+            const rhs = 6.0 * mu * U * dhdx[j][i];
+
+            const pGauss = (aE * p[j][i + 1] + aW * p[j][i - 1] + aN * p[j + 1][i] + aS * p[j - 1][i] - rhs) / aP;
+            let pNew = (1.0 - omega) * p[j][i] + omega * pGauss;
+
+            // Gümbel / Swift-Stieber Cavitation condition: pressure cannot drop below ambient (0 Pa gage)
+            if (pNew < 0.0) pNew = 0.0;
+
+            const diff = Math.abs(pNew - p[j][i]);
+            if (diff > maxResidual) maxResidual = diff;
+            p[j][i] = pNew;
+          }
+        }
+
+        // Ambient pressure at all exterior boundaries (Dirichlet p = 0)
+        for (let i = 0; i < Nx; i++) { p[0][i] = 0; p[Ny - 1][i] = 0; }
+        for (let j = 0; j < Ny; j++) { p[j][0] = 0; p[j][Nx - 1] = 0; }
+      }
+
+      // Compute Total Bearing Load: W = Integral(p dx dy)
+      // Compute Friction Force: F_f = Integral( (h/2 * dp/dx + mu*U/h) dx dy )
+      let loadSum = 0, frictionSum = 0;
+      let minP = 0, maxP = 0;
+
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          const val = p[j][i];
+          if (val > maxP) maxP = val;
+          loadSum += val * dx * dy;
+
+          const dpdx = (i === 0) ? (p[j][1] - p[j][0]) / dx :
+                       (i === Nx - 1) ? (p[j][Nx - 1] - p[j][Nx - 2]) / dx :
+                       (p[j][i + 1] - p[j][i - 1]) / (2 * dx);
+
+          const tau = (h[j][i] * 0.5) * dpdx + (mu * U / h[j][i]);
+          frictionSum += tau * dx * dy;
+
+          StateReynolds.qx[j][i] = -dpdx;
+          StateReynolds.qy[j][i] = 0;
+        }
+      }
+
+      StateReynolds.minVal = 0;
+      StateReynolds.maxVal = Math.max(10, maxP);
+      StateReynolds.totalLoad = loadSum;
+      StateReynolds.frictionForce = Math.abs(frictionSum);
+
+      document.getElementById('rey_statLoad').textContent = `${(loadSum).toFixed(2)} N`;
+      document.getElementById('rey_statFriction').textContent = `${(Math.abs(frictionSum)).toFixed(2)} N`;
+      const cof = loadSum > 1e-4 ? (Math.abs(frictionSum) / loadSum).toFixed(4) : '0.0000';
+      document.getElementById('rey_statCof').textContent = cof;
+    }
+
+    // 4. NAVIER-STOKES FLUID FLOW SOLVER STEP (Chorin's Projection Method)
+    function stepNavier() {
+      const visc = parseFloat(document.getElementById('ns_visc').value) || 0.0008;
+      const lidU = parseFloat(document.getElementById('ns_lidU').value) || 1.0;
+      const scenario = document.getElementById('ns_scenario').value;
+
+      const dt = 0.03;
+      simTime += dt;
+      simStep++;
+
+      const u = StateNavier.u;
+      const v = StateNavier.v;
+      const u0 = StateNavier.u0;
+      const v0 = StateNavier.v0;
+      const p = StateNavier.p;
+      const div = StateNavier.div;
+      const dye = StateNavier.dye;
+      const dye0 = StateNavier.dye0;
+      const obs = StateNavier.obstacle;
+
+      // Reynolds estimate: Re = U * L / nu
+      const re = Math.round(1.0 * 1.0 / visc);
+      document.getElementById('ns_statRe').textContent = `~${re}`;
+
+      // Enforce Scenario Boundaries
+      if (scenario === 'cavity') {
+        // Top lid sliding with lidU
+        for (let i = 0; i < Nx; i++) {
+          u[Ny - 1][i] = lidU;
+          v[Ny - 1][i] = 0;
+          u[0][i] = 0; v[0][i] = 0; // bottom wall
+        }
+        for (let j = 0; j < Ny; j++) {
+          u[j][0] = 0; v[j][0] = 0; // left wall
+          u[j][Nx - 1] = 0; v[j][Nx - 1] = 0; // right wall
+        }
+      } else if (scenario === 'cylinder') {
+        // Continuous flow inlet at left
+        for (let j = 0; j < Ny; j++) {
+          u[j][0] = 1.0;
+          v[j][0] = 0.0;
+          u[j][Nx - 1] = u[j][Nx - 2]; // convective outflow
+          v[j][Nx - 1] = v[j][Nx - 2];
+        }
+        for (let i = 0; i < Nx; i++) {
+          u[0][i] = u[1][i]; v[0][i] = 0; // slip/free top and bottom
+          u[Ny - 1][i] = u[Ny - 2][i]; v[Ny - 1][i] = 0;
+        }
+      }
+
+      // Step A: Copy states for advection backtracing
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          u0[j][i] = u[j][i];
+          v0[j][i] = v[j][i];
+          dye0[j][i] = dye[j][i];
+        }
+      }
+
+      // Step B: Semi-Lagrangian Advection
+      for (let j = 1; j < Ny - 1; j++) {
+        for (let i = 1; i < Nx - 1; i++) {
+          if (obs[j][i]) {
+            u[j][i] = 0; v[j][i] = 0;
+            continue;
+          }
+          // Backtrace
+          let srcX = i - u0[j][i] * dt * (Nx - 1);
+          let srcY = j - v0[j][i] * dt * (Ny - 1);
+          srcX = Math.max(0.5, Math.min(Nx - 1.5, srcX));
+          srcY = Math.max(0.5, Math.min(Ny - 1.5, srcY));
+
+          u[j][i] = bilinearSample(u0, srcX, srcY);
+          v[j][i] = bilinearSample(v0, srcX, srcY);
+          dye[j][i] = bilinearSample(dye0, srcX, srcY);
+        }
+      }
+
+      // Step C: Viscous Diffusion (Jacobi relaxation)
+      const alpha = (dt * visc * (Nx - 1) * (Ny - 1));
+      if (alpha > 1e-6) {
+        for (let it = 0; it < 4; it++) {
+          for (let j = 1; j < Ny - 1; j++) {
+            for (let i = 1; i < Nx - 1; i++) {
+              if (obs[j][i]) continue;
+              u[j][i] = (u[j][i] + alpha * (u[j][i + 1] + u[j][i - 1] + u[j + 1][i] + u[j - 1][i])) / (1 + 4 * alpha);
+              v[j][i] = (v[j][i] + alpha * (v[j][i + 1] + v[j][i - 1] + v[j + 1][i] + v[j - 1][i])) / (1 + 4 * alpha);
+            }
+          }
+        }
+      }
+
+      // Step D: Pressure Poisson solve to enforce Divergence-free condition
+      for (let j = 1; j < Ny - 1; j++) {
+        for (let i = 1; i < Nx - 1; i++) {
+          if (obs[j][i]) { div[j][i] = 0; continue; }
+          div[j][i] = -0.5 * ((u[j][i + 1] - u[j][i - 1]) + (v[j + 1][i] - v[j - 1][i]));
+          p[j][i] = 0;
+        }
+      }
+
+      for (let it = 0; it < 16; it++) {
+        for (let j = 1; j < Ny - 1; j++) {
+          for (let i = 1; i < Nx - 1; i++) {
+            if (obs[j][i]) continue;
+            p[j][i] = (div[j][i] + p[j][i + 1] + p[j][i - 1] + p[j + 1][i] + p[j - 1][i]) * 0.25;
+          }
+        }
+      }
+
+      // Step E: Velocity Projection (Subtract gradient of pressure)
+      for (let j = 1; j < Ny - 1; j++) {
+        for (let i = 1; i < Nx - 1; i++) {
+          if (obs[j][i]) { u[j][i] = 0; v[j][i] = 0; continue; }
+          u[j][i] -= 0.5 * (p[j][i + 1] - p[j][i - 1]);
+          v[j][i] -= 0.5 * (p[j + 1][i] - p[j - 1][i]);
+        }
+      }
+
+      // Step F: Streamline particles advection
+      for (let pt of StateNavier.particles) {
+        const vx = bilinearSample(u, pt.x, pt.y);
+        const vy = bilinearSample(v, pt.x, pt.y);
+        pt.x += vx * dt * (Nx - 1);
+        pt.y += vy * dt * (Ny - 1);
+        pt.age++;
+
+        if (pt.x < 1 || pt.x >= Nx - 2 || pt.y < 1 || pt.y >= Ny - 2 || pt.age > 120) {
+          pt.x = Math.random() * (Nx - 2) + 1;
+          pt.y = Math.random() * (Ny - 2) + 1;
+          pt.age = 0;
+        }
+      }
+    }
+
+    function bilinearSample(grid, x, y) {
+      const i0 = Math.floor(x), i1 = Math.min(Nx - 1, i0 + 1);
+      const j0 = Math.floor(y), j1 = Math.min(Ny - 1, j0 + 1);
+      const fx = x - i0, fy = y - j0;
+      return (1 - fx) * (1 - fy) * grid[j0][i0] +
+             fx * (1 - fy) * grid[j0][i1] +
+             (1 - fx) * fy * grid[j1][i0] +
+             fx * fy * grid[j1][i1];
+    }
+
+    // --- 2D VISUALIZATION ENGINE ---
+
+    function render2D() {
+      const canvas = document.getElementById('mainCanvas');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+
+      const rect = canvas.getBoundingClientRect();
+      const displayW = Math.max(300, Math.floor(rect.width || 480));
+      const displayH = displayW; // maintain square viewport
+
+      if (canvas.width !== displayW * dpr || canvas.height !== displayH * dpr) {
+        canvas.width = displayW * dpr;
+        canvas.height = displayH * dpr;
+      }
+      ctx.resetTransform();
+      ctx.scale(dpr, dpr);
+
+      const cmapName = document.getElementById('colormapSelect').value;
+      const cmap = COLORMAPS[cmapName] || COLORMAPS.turbo;
+
+      // Extract current active 2D scalar field
+      let field = null;
+      let minVal = 0, maxVal = 1;
+
+      if (currentPDE === 'poisson') {
+        field = StatePoisson.T;
+        minVal = StatePoisson.minVal;
+        maxVal = StatePoisson.maxVal;
+      } else if (currentPDE === 'wave') {
+        field = StateWave.u;
+        minVal = StateWave.minVal;
+        maxVal = StateWave.maxVal;
+      } else if (currentPDE === 'reynolds') {
+        field = StateReynolds.p;
+        minVal = StateReynolds.minVal;
+        maxVal = StateReynolds.maxVal;
+      } else if (currentPDE === 'navier') {
+        const viewMode = document.getElementById('ns_fieldView').value;
+        field = createGrid(Nx, Ny);
+        if (viewMode === 'dye') {
+          field = StateNavier.dye;
+          minVal = 0; maxVal = 1.0;
+        } else if (viewMode === 'speed') {
+          minVal = 0; maxVal = 0.1;
+          for (let j = 0; j < Ny; j++) {
+            for (let i = 0; i < Nx; i++) {
+              const spd = Math.sqrt(StateNavier.u[j][i] ** 2 + StateNavier.v[j][i] ** 2);
+              field[j][i] = spd;
+              if (spd > maxVal) maxVal = spd;
+            }
+          }
+        } else if (viewMode === 'vorticity') {
+          minVal = -5; maxVal = 5;
+          for (let j = 1; j < Ny - 1; j++) {
+            for (let i = 1; i < Nx - 1; i++) {
+              // Curl: dv/dx - du/dy
+              field[j][i] = (StateNavier.v[j][i + 1] - StateNavier.v[j][i - 1]) - (StateNavier.u[j + 1][i] - StateNavier.u[j - 1][i]);
+            }
+          }
+        } else if (viewMode === 'pressure') {
+          field = StateNavier.p;
+          minVal = -0.05; maxVal = 0.05;
+        }
+      }
+
+      // Update colorbar text
+      document.getElementById('cbarMin').textContent = minVal.toFixed(1);
+      document.getElementById('cbarMax').textContent = maxVal.toFixed(1);
+      renderColorbar(cmap);
+
+      // Render base scalar colormap onto offscreen buffer
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = Nx;
+      offCanvas.height = Ny;
+      const offCtx = offCanvas.getContext('2d');
+      const imgData = offCtx.createImageData(Nx, Ny);
+      const data = imgData.data;
+
+      const range = Math.max(1e-5, maxVal - minVal);
+
+      for (let j = 0; j < Ny; j++) {
+        const row = Ny - 1 - j; // Canvas row 0 is top
+        for (let i = 0; i < Nx; i++) {
+          const idx = (row * Nx + i) * 4;
+
+          // Check for solid obstacle in Navier-Stokes
+          if (currentPDE === 'navier' && StateNavier.obstacle[j][i]) {
+            data[idx] = 40; data[idx + 1] = 45; data[idx + 2] = 55; data[idx + 3] = 255;
+            continue;
+          }
+
+          const val = field[j][i];
+          const norm = Math.max(0, Math.min(1, (val - minVal) / range));
+          const [r, g, b] = cmap(norm);
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      offCtx.putImageData(imgData, 0, 0);
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offCanvas, 0, 0, displayW, displayH);
+
+      // Overlay 1: Marching Iso-Contours
+      if (document.getElementById('chkContours').checked && currentPDE !== 'wave') {
+        renderContours(ctx, field, minVal, maxVal, displayW, displayH);
+      }
+
+      // Overlay 2: Heat Flux / Velocity Vectors
+      if (document.getElementById('chkVectors').checked) {
+        renderVectorOverlay(ctx, displayW, displayH);
+      }
+
+      // Overlay 3: Streamline Particles
+      if (document.getElementById('chkStreamlines').checked && currentPDE === 'navier') {
+        renderStreamlines(ctx, displayW, displayH);
+      }
+    }
+
+    // Marching squares isocontour renderer
+    function renderContours(ctx, grid, minV, maxV, width, height) {
+      const numLevels = 6;
+      const step = (maxV - minV) / (numLevels + 1);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+
+      const cellW = width / (Nx - 1);
+      const cellH = height / (Ny - 1);
+
+      for (let l = 1; l <= numLevels; l++) {
+        const levelVal = minV + l * step;
+        ctx.beginPath();
+
+        for (let j = 0; j < Ny - 1; j++) {
+          for (let i = 0; i < Nx - 1; i++) {
+            const vBL = grid[j][i];
+            const vBR = grid[j][i + 1];
+            const vTR = grid[j + 1][i + 1];
+            const vTL = grid[j + 1][i];
+
+            let squareIndex = 0;
+            if (vTL >= levelVal) squareIndex |= 8;
+            if (vTR >= levelVal) squareIndex |= 4;
+            if (vBR >= levelVal) squareIndex |= 2;
+            if (vBL >= levelVal) squareIndex |= 1;
+
+            if (squareIndex === 0 || squareIndex === 15) continue;
+
+            const interp = (v1, v2) => Math.max(0, Math.min(1, (levelVal - v1) / (v2 - v1 || 1e-6)));
+
+            const xL = i * cellW, xR = (i + 1) * cellW;
+            const yB = height - j * cellH, yT = height - (j + 1) * cellH;
+
+            const pTop = [xL + interp(vTL, vTR) * cellW, yT];
+            const pRight = [xR, yT + interp(vTR, vBR) * cellH];
+            const pBottom = [xL + interp(vBL, vBR) * cellW, yB];
+            const pLeft = [xL, yT + interp(vTL, vBL) * cellH];
+
+            const drawLine = (p1, p2) => {
+              ctx.moveTo(p1[0], p1[1]);
+              ctx.lineTo(p2[0], p2[1]);
+            };
+
+            switch (squareIndex) {
+              case 1: case 14: drawLine(pLeft, pBottom); break;
+              case 2: case 13: drawLine(pBottom, pRight); break;
+              case 3: case 12: drawLine(pLeft, pRight); break;
+              case 4: case 11: drawLine(pTop, pRight); break;
+              case 5: drawLine(pLeft, pTop); drawLine(pBottom, pRight); break;
+              case 6: case 9:  drawLine(pTop, pBottom); break;
+              case 7: case 8:  drawLine(pLeft, pTop); break;
+              case 10: drawLine(pLeft, pBottom); drawLine(pTop, pRight); break;
+            }
+          }
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Vectors Overlay (Heat Flux or Fluid Velocity)
+    function renderVectorOverlay(ctx, width, height) {
+      const step = Math.max(2, Math.floor(Nx / 16));
+      const cellW = width / (Nx - 1);
+      const cellH = height / (Ny - 1);
+      const arrowLen = Math.min(cellW, cellH) * step * 0.7;
+
+      let vxGrid = null, vyGrid = null;
+      if (currentPDE === 'poisson') {
+        vxGrid = StatePoisson.qx; vyGrid = StatePoisson.qy;
+      } else if (currentPDE === 'reynolds') {
+        vxGrid = StateReynolds.qx; vyGrid = StateReynolds.qy;
+      } else if (currentPDE === 'navier') {
+        vxGrid = StateNavier.u; vyGrid = StateNavier.v;
+      } else {
+        return;
+      }
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 1.2;
+
+      for (let j = Math.floor(step / 2); j < Ny; j += step) {
+        for (let i = Math.floor(step / 2); i < Nx; i += step) {
+          const vx = vxGrid[j][i];
+          const vy = vyGrid[j][i];
+          const mag = Math.sqrt(vx * vx + vy * vy);
+          if (mag < 1e-4) continue;
+
+          const cx = i * cellW;
+          const cy = height - j * cellH;
+          const angle = Math.atan2(-vy, vx);
+          const len = Math.min(arrowLen, arrowLen * Math.min(1.5, mag * 2));
+
+          const ex = cx + Math.cos(angle) * len;
+          const ey = cy + Math.sin(angle) * len;
+
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+
+          // Arrowhead
+          const h = 4;
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - h * Math.cos(angle - Math.PI / 6), ey - h * Math.sin(angle - Math.PI / 6));
+          ctx.lineTo(ex - h * Math.cos(angle + Math.PI / 6), ey - h * Math.sin(angle + Math.PI / 6));
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    // Streamline tracers overlay for fluid mechanics
+    function renderStreamlines(ctx, width, height) {
+      const cellW = width / (Nx - 1);
+      const cellH = height / (Ny - 1);
+
+      ctx.fillStyle = '#38bdf8';
+      for (const pt of StateNavier.particles) {
+        const cx = pt.x * cellW;
+        const cy = height - pt.y * cellH;
+        const alpha = Math.sin((pt.age / 120) * Math.PI);
+        ctx.fillStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Colorbar Renderer
+    function renderColorbar(cmap) {
+      const cbar = document.getElementById('cbarCanvas');
+      const ctx = cbar.getContext('2d');
+      const w = cbar.width = 300;
+      const h = cbar.height = 12;
+
+      const imgData = ctx.createImageData(w, h);
+      for (let x = 0; x < w; x++) {
+        const [r, g, b] = cmap(x / (w - 1));
+        for (let y = 0; y < h; y++) {
+          const idx = (y * w + x) * 4;
+          imgData.data[idx] = r;
+          imgData.data[idx + 1] = g;
+          imgData.data[idx + 2] = b;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // --- 3D THREE.JS SURFACE ELEVATION ---
+
+    function init3D() {
+      const mount = document.getElementById('threeMount');
+      mount.innerHTML = '';
+      const w = mount.clientWidth || 500;
+      const h = mount.clientHeight || 460;
+
+      threeScene = new THREE.Scene();
+      threeScene.background = new THREE.Color(0x020617);
+
+      threeCamera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
+      threeCamera.position.set(1.4, 1.6, 2.0);
+      threeCamera.lookAt(0, 0, 0);
+
+      threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+      threeRenderer.setSize(w, h);
+      threeRenderer.setPixelRatio(window.devicePixelRatio || 1);
+      mount.appendChild(threeRenderer.domElement);
+
+      const amb = new THREE.AmbientLight(0xffffff, 0.8);
+      threeScene.add(amb);
+      const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+      dir.position.set(5, 10, 7);
+      threeScene.add(dir);
+
+      const gridHelper = new THREE.GridHelper(1.2, 12, 0x1e293b, 0x0f172a);
+      gridHelper.position.y = -0.3;
+      threeScene.add(gridHelper);
+
+      // Interactive mouse orbit
+      let isDragging = false;
+      let prevX = 0, prevY = 0;
+
+      mount.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        prevX = e.clientX;
+        prevY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', () => { isDragging = false; });
+
+      mount.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+
+        const radius = threeCamera.position.length();
+        let theta = Math.atan2(threeCamera.position.x, threeCamera.position.z);
+        let phi = Math.acos(Math.max(-1, Math.min(1, threeCamera.position.y / radius)));
+
+        theta -= dx * 0.01;
+        phi -= dy * 0.01;
+        phi = Math.max(0.1, Math.min(Math.PI / 2 - 0.05, phi));
+
+        threeCamera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+        threeCamera.position.y = radius * Math.cos(phi);
+        threeCamera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+        threeCamera.lookAt(0, 0, 0);
+        threeRenderer.render(threeScene, threeCamera);
+      });
+
+      mount.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.08 : 0.92;
+        threeCamera.position.multiplyScalar(factor);
+        threeCamera.position.clampLength(1.0, 6.0);
+        threeCamera.lookAt(0, 0, 0);
+        threeRenderer.render(threeScene, threeCamera);
+      }, { passive: false });
+    }
+
+    function update3DSurfaceMesh() {
+      if (!threeScene) return;
+      if (threeMesh) threeScene.remove(threeMesh);
+
+      let field = null;
+      let minVal = 0, maxVal = 1;
+
+      if (currentPDE === 'poisson') {
+        field = StatePoisson.T; minVal = StatePoisson.minVal; maxVal = StatePoisson.maxVal;
+      } else if (currentPDE === 'wave') {
+        field = StateWave.u; minVal = StateWave.minVal; maxVal = StateWave.maxVal;
+      } else if (currentPDE === 'reynolds') {
+        field = StateReynolds.p; minVal = StateReynolds.minVal; maxVal = StateReynolds.maxVal;
+      } else if (currentPDE === 'navier') {
+        field = StateNavier.dye; minVal = 0; maxVal = 1;
+      }
+
+      const geom = new THREE.PlaneGeometry(1.0, 1.0, Nx - 1, Ny - 1);
+      geom.rotateX(-Math.PI / 2);
+
+      const pos = geom.attributes.position;
+      const colors = [];
+      const cmapName = document.getElementById('colormapSelect').value;
+      const cmap = COLORMAPS[cmapName] || COLORMAPS.turbo;
+      const range = Math.max(1e-5, maxVal - minVal);
+
+      for (let j = 0; j < Ny; j++) {
+        for (let i = 0; i < Nx; i++) {
+          const vertIdx = j * Nx + i;
+          const val = field[j][i];
+          const norm = Math.max(0, Math.min(1, (val - minVal) / range));
+
+          // Elevate along Y
+          pos.setY(vertIdx, (norm - 0.5) * 0.5);
+
+          const [r, g, b] = cmap(norm);
+          colors.push(r / 255, g / 255, b / 255);
+        }
+      }
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.4,
+        metalness: 0.1,
+        side: THREE.DoubleSide
+      });
+
+      threeMesh = new THREE.Mesh(geom, mat);
+      threeScene.add(threeMesh);
+      threeRenderer.render(threeScene, threeCamera);
+    }
+
+    // --- MAIN TICK / ANIMATION LOOP ---
+
+    function tick() {
+      if (isRunning) {
+        if (currentPDE === 'poisson') stepPoisson();
+        else if (currentPDE === 'wave') stepWave();
+        else if (currentPDE === 'reynolds') stepReynolds();
+        else if (currentPDE === 'navier') stepNavier();
+
+        simStep++;
+      }
+
+      // Render view
+      if (currentViewMode === '2D') {
+        render2D();
+      } else {
+        update3DSurfaceMesh();
+      }
+
+      // Performance Telemetry
+      frameCounter++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 500) {
+        const fps = Math.round((frameCounter * 1000) / (now - lastFpsTime));
+        document.getElementById('statFps').textContent = `${fps} fps`;
+        frameCounter = 0;
+        lastFpsTime = now;
+      }
+
+      document.getElementById('statTime').textContent = `${simTime.toFixed(3)} s`;
+      if (currentPDE === 'poisson') {
+        document.getElementById('statMetricLabel').textContent = 'SOR Residual:';
+        document.getElementById('statMetricVal').textContent = StatePoisson.residual.toExponential(2);
+      } else if (currentPDE === 'wave') {
+        document.getElementById('statMetricLabel').textContent = 'Peak Amp:';
+        document.getElementById('statMetricVal').textContent = StateWave.maxVal.toFixed(3);
+      } else if (currentPDE === 'reynolds') {
+        document.getElementById('statMetricLabel').textContent = 'Peak Pressure:';
+        document.getElementById('statMetricVal').textContent = `${StateReynolds.maxVal.toFixed(1)} Pa`;
+      } else if (currentPDE === 'navier') {
+        document.getElementById('statMetricLabel').textContent = 'Max Speed:';
+        document.getElementById('statMetricVal').textContent = `${(StateNavier.minVal || 0).toFixed(2)}`;
+      }
+
+      animReqId = requestAnimationFrame(tick);
+    }
+
+    // --- INTERACTIVE MOUSE CANVAS HANDLERS ---
+
+    const mainCanvas = document.getElementById('mainCanvas');
+    const tooltip = document.getElementById('hoverTooltip');
+    let isMouseDown = false;
+
+    mainCanvas.addEventListener('mousedown', (e) => {
+      isMouseDown = true;
+      handleCanvasInteraction(e);
+    });
+
+    window.addEventListener('mouseup', () => { isMouseDown = false; });
+
+    mainCanvas.addEventListener('mousemove', (e) => {
+      updateHoverProbe(e);
+      if (isMouseDown) handleCanvasInteraction(e);
+    });
+
+    mainCanvas.addEventListener('mouseleave', () => {
+      tooltip.classList.add('hidden');
+    });
+
+    function handleCanvasInteraction(e) {
+      const rect = mainCanvas.getBoundingClientRect();
+      const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+      const i = Math.floor(normX * (Nx - 1));
+      const j = Math.floor((1 - normY) * (Ny - 1));
+
+      if (currentPDE === 'wave') {
+        // Drop water drop ripple
+        dropRipple(i, j, 1.2, 3);
+      } else if (currentPDE === 'navier') {
+        // Inject dye & swirl force
+        const radius = 3;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const ni = i + dx, nj = j + dy;
+            if (ni >= 1 && ni < Nx - 1 && nj >= 1 && nj < Ny - 1) {
+              StateNavier.dye[nj][ni] = 1.0;
+              StateNavier.u[nj][ni] += (Math.random() - 0.5) * 2.0;
+              StateNavier.v[nj][ni] += (Math.random() - 0.5) * 2.0;
+            }
+          }
+        }
+      }
+    }
+
+    function updateHoverProbe(e) {
+      const rect = mainCanvas.getBoundingClientRect();
+      const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+      const i = Math.min(Nx - 1, Math.max(0, Math.floor(normX * (Nx - 1) + 0.5)));
+      const j = Math.min(Ny - 1, Math.max(0, Math.floor((1 - normY) * (Ny - 1) + 0.5)));
+
+      const physX = (i * (Lx / (Nx - 1))).toFixed(2);
+      const physY = (j * (Ly / (Ny - 1))).toFixed(2);
+
+      let valStr = "0.00", vecStr = "|v|=0.00";
+
+      if (currentPDE === 'poisson') {
+        valStr = `${StatePoisson.T[j][i].toFixed(2)} °C`;
+        const flux = Math.sqrt(StatePoisson.qx[j][i] ** 2 + StatePoisson.qy[j][i] ** 2).toFixed(1);
+        vecStr = `|q|=${flux} W/m²`;
+      } else if (currentPDE === 'wave') {
+        valStr = `${StateWave.u[j][i].toFixed(3)} m`;
+        vecStr = `Elevation`;
+      } else if (currentPDE === 'reynolds') {
+        valStr = `${StateReynolds.p[j][i].toFixed(1)} Pa`;
+        vecStr = `Film h=${(StateReynolds.h[j][i] * 1e6).toFixed(1)} µm`;
+      } else if (currentPDE === 'navier') {
+        const spd = Math.sqrt(StateNavier.u[j][i] ** 2 + StateNavier.v[j][i] ** 2).toFixed(2);
+        valStr = `Dye=${StateNavier.dye[j][i].toFixed(2)}`;
+        vecStr = `|u|=${spd} m/s`;
+      }
+
+      document.getElementById('ttPos').textContent = `(x=${physX}m, y=${physY}m)`;
+      document.getElementById('ttVal').textContent = valStr;
+      document.getElementById('ttVec').textContent = vecStr;
+      tooltip.classList.remove('hidden');
+    }
+
+    // --- UI WIRING & PRESET SWITCHER ---
+
+    function populatePresetDropdown() {
+      const sel = document.getElementById('presetSelect');
+      sel.innerHTML = '';
+      const list = PDE_PRESETS[currentPDE] || [];
+      list.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function switchPDERegime(regime) {
+      currentPDE = regime;
+
+      // Update Tabs UI
+      document.querySelectorAll('.pde-tab-btn').forEach(btn => {
+        if (btn.getAttribute('data-pde') === regime) {
+          btn.className = 'pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg transition flex items-center gap-1.5 bg-cyan-700 text-white shadow';
+        } else {
+          btn.className = 'pde-tab-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-white transition flex items-center gap-1.5';
+        }
+      });
+
+      // Toggle Parameter Sub-panels
+      document.querySelectorAll('.pde-section').forEach(sec => sec.classList.add('hidden'));
+      const activeSec = document.getElementById(`pdeParams_${regime}`);
+      if (activeSec) activeSec.classList.remove('hidden');
+
+      // Boundary condition box is primary for Poisson
+      const bcCard = document.getElementById('bcCardContainer');
+      if (regime === 'poisson') bcCard.classList.remove('hidden');
+      else bcCard.classList.add('hidden');
+
+      // Header Badge
+      const names = {
+        poisson: 'Heat / Poisson',
+        wave: 'Wave Dynamics (FDTD)',
+        reynolds: 'Reynolds Lubrication',
+        navier: 'Navier-Stokes Flow'
+      };
+      document.getElementById('activePdeBadge').textContent = names[regime];
+
+      populatePresetDropdown();
+      initCurrentPDE();
+    }
+
+    function applyPreset(id) {
+      if (currentPDE === 'poisson') {
+        if (id === 'dirichlet_plate') {
+          document.getElementById('bc_top_val').value = '100';
+          document.getElementById('bc_bottom_val').value = '0';
+          document.getElementById('bc_left_val').value = '0';
+          document.getElementById('bc_right_val').value = '0';
+          document.getElementById('heat_Q0').value = '0';
+        } else if (id === 'central_core') {
+          document.getElementById('bc_top_val').value = '20';
+          document.getElementById('bc_bottom_val').value = '20';
+          document.getElementById('heat_Q0').value = '200000';
+        } else if (id === 'anisotropic_fiber') {
+          document.getElementById('heat_kx').value = '80';
+          document.getElementById('heat_ky').value = '2';
+          document.getElementById('heat_Q0').value = '0';
+        }
+      } else if (currentPDE === 'wave') {
+        if (id === 'membrane_drop') {
+          document.getElementById('wave_bc').value = 'fixed';
+          document.getElementById('wave_source').value = 'none';
+        } else if (id === 'wave_dipole') {
+          document.getElementById('wave_bc').value = 'absorbing';
+          document.getElementById('wave_source').value = 'dipole';
+        } else if (id === 'acoustic_cavity') {
+          document.getElementById('wave_bc').value = 'free';
+          document.getElementById('wave_source').value = 'monopole';
+        }
+      } else if (currentPDE === 'reynolds') {
+        if (id === 'tilting_pad') {
+          document.getElementById('rey_profile').value = 'wedge';
+          document.getElementById('rey_h1').value = '40';
+          document.getElementById('rey_h2').value = '20';
+        } else if (id === 'parabolic_crown') {
+          document.getElementById('rey_profile').value = 'parabolic';
+          document.getElementById('rey_h1').value = '50';
+          document.getElementById('rey_h2').value = '25';
+        } else if (id === 'rayleigh_step') {
+          document.getElementById('rey_profile').value = 'step';
+        }
+      } else if (currentPDE === 'navier') {
+        document.getElementById('ns_scenario').value = id;
+      }
+
+      initCurrentPDE();
+    }
+
+    // --- APPLICATION STARTUP ---
+
+    window.onload = function() {
+      lucide.createIcons();
+      renderMathInElement(document.body, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
+        ]
+      });
+
+      populatePresetDropdown();
+      initCurrentPDE();
+
+      // Regime tabs
+      document.querySelectorAll('.pde-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchPDERegime(btn.getAttribute('data-pde')));
+      });
+
+      // Presets
+      document.getElementById('presetSelect').addEventListener('change', (e) => applyPreset(e.target.value));
+
+      // Engine buttons
+      document.getElementById('btnPlayPause').addEventListener('click', () => {
+        isRunning = !isRunning;
+        document.getElementById('playPauseText').textContent = isRunning ? 'Pause' : 'Play';
+        document.getElementById('playPauseIcon').setAttribute('data-lucide', isRunning ? 'pause' : 'play');
+        document.getElementById('engineBadge').innerHTML = isRunning ?
+          '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Running' :
+          '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Paused';
+        lucide.createIcons();
+      });
+
+      document.getElementById('btnStep').addEventListener('click', () => {
+        isRunning = false;
+        if (currentPDE === 'poisson') stepPoisson();
+        else if (currentPDE === 'wave') stepWave();
+        else if (currentPDE === 'reynolds') stepReynolds();
+        else if (currentPDE === 'navier') stepNavier();
+      });
+
+      document.getElementById('btnReset').addEventListener('click', initCurrentPDE);
+      document.getElementById('btnClear').addEventListener('click', () => {
+        if (currentPDE === 'wave') {
+          StateWave.u = createGrid(Nx, Ny, 0.0);
+          StateWave.uPrev = createGrid(Nx, Ny, 0.0);
+        } else if (currentPDE === 'navier') {
+          StateNavier.dye = createGrid(Nx, Ny, 0.0);
+        }
+      });
+
+      // Grid / Aspect changes
+      document.getElementById('gridRes').addEventListener('change', (e) => {
+        Nx = Ny = parseInt(e.target.value, 10);
+        initCurrentPDE();
+      });
+      document.getElementById('aspectRatio').addEventListener('change', initCurrentPDE);
+
+      // Navier scenario & field view
+      document.getElementById('ns_scenario').addEventListener('change', initNavier);
+      document.getElementById('rey_profile').addEventListener('change', initReynolds);
+
+      // 2D View / 3D Surface View Toggle
+      const btn2D = document.getElementById('btnView2D');
+      const btn3D = document.getElementById('btnView3D');
+      const c2D = document.getElementById('container2D');
+      const c3D = document.getElementById('container3D');
+
+      btn2D.addEventListener('click', () => {
+        currentViewMode = '2D';
+        btn2D.className = 'px-3 py-1 rounded-md font-medium text-slate-100 bg-cyan-700 shadow flex items-center gap-1.5 transition';
+        btn3D.className = 'px-3 py-1 rounded-md font-medium text-slate-400 hover:text-white flex items-center gap-1.5 transition';
+        c2D.classList.remove('hidden');
+        c3D.classList.add('hidden');
+      });
+
+      btn3D.addEventListener('click', () => {
+        currentViewMode = '3D';
+        btn3D.className = 'px-3 py-1 rounded-md font-medium text-slate-100 bg-cyan-700 shadow flex items-center gap-1.5 transition';
+        btn2D.className = 'px-3 py-1 rounded-md font-medium text-slate-400 hover:text-white flex items-center gap-1.5 transition';
+        c2D.classList.add('hidden');
+        c3D.classList.remove('hidden');
+        if (!threeScene) init3D();
+        update3DSurfaceMesh();
+      });
+
+      // Image Export
+      document.getElementById('btnExportPNG').addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = `pde_simulation_${currentPDE}.png`;
+        link.href = mainCanvas.toDataURL('image/png');
+        link.click();
+      });
+
+      // Theory modal
+      const modal = document.getElementById('theoryModal');
+      document.getElementById('btnTheory').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('btnCloseTheory').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('btnCloseTheoryBottom').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+      // Start RAF animation loop
+      tick();
+    };
+  </script>
+</body>
+</html>
